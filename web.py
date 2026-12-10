@@ -5,7 +5,7 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from site_audit.audit import AuditError, audit_site
+from site_audit.audit import AuditError, NetworkError, audit_site
 
 
 PAGE = Path(__file__).with_name("index.html").read_bytes()
@@ -43,8 +43,15 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length))
             if not isinstance(payload, dict):
                 raise AuditError("Send a JSON object with a website address.")
-            self._json(200, audit_site(payload.get("url")))
-        except (AuditError, ValueError, json.JSONDecodeError) as exc:
+            method = payload.get("method", "GET")
+            timeout = payload.get("timeout", 10)
+            active = payload.get("active_methods", False)
+            if not isinstance(active, bool):
+                raise AuditError("Active method checks must be true or false.")
+            self._json(200, audit_site(payload.get("url"), method=method, timeout=timeout, active_methods=active))
+        except NetworkError as exc:
+            self._json(502, {"error": str(exc)})
+        except (AuditError, ValueError) as exc:
             self._json(400, {"error": str(exc)})
 
 
